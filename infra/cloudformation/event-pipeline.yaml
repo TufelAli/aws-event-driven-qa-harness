@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Event-driven S3 -> Lambda -> SQS (with DLQ) -> DynamoDB settlement QA harness
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: qa
+
+Resources:
+  SettlementDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "settlement-dlq-${EnvironmentName}"
+      MessageRetentionPeriod: 1209600
+
+  SettlementEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "settlement-events-${EnvironmentName}"
+      VisibilityTimeout: 30
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SettlementDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  SettlementIdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "settlement-idempotency-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: batch_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: batch_id
+          KeyType: HASH
+
+  SettlementIngressBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "tufel-settlement-ingress-${EnvironmentName}"
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
